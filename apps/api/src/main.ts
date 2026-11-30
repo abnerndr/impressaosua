@@ -4,7 +4,8 @@ import { AppModule } from "./app.module";
 import { ZodValidationPipe } from "./common/zod-validation.pipe";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: necessário para validar HMAC do webhook AbacatePay.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.use(cookieParser());
 

@@ -11,7 +11,7 @@ O `WhatsappModule` em `apps/api` envia alertas de orçamento e mensagens de apro
 | `EVOLUTION_INSTANCE` | Nome da instância WhatsApp (ex.: `impressaosua`) |
 | `EVOLUTION_USE_MOCK` | `true` (padrão) usa stub em memória; `false` + key/instance → HTTP real |
 | `ADMIN_ORIGIN` | Link do orçamento no alerta da equipe |
-| `WEB_ORIGIN` | Base do link de pagamento (`/pagar/{token}`) — placeholder até T12 |
+| `WEB_ORIGIN` | Base do link de pagamento (`/pagar/{token}`) — página implementada em T12 |
 
 Placeholders em `.env.example`.
 

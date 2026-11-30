@@ -83,6 +83,18 @@ services:
       S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9000/impressaosua}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@impressaosua.com.br}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMeAdmin123!}
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-http://evolution-api:8080}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-change-me-evolution-key}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-impressaosua}
+      EVOLUTION_USE_MOCK: ${EVOLUTION_USE_MOCK:-true}
+      ASAAS_USE_MOCK: ${ASAAS_USE_MOCK:-true}
+      ASAAS_API_URL: ${ASAAS_API_URL:-https://sandbox.asaas.com/api}
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-change-me-asaas-webhook-token-min-32-chars}
+      ABACATEPAY_USE_MOCK: ${ABACATEPAY_USE_MOCK:-true}
+      ABACATEPAY_API_URL: ${ABACATEPAY_API_URL:-https://api.abacatepay.com}
+      ABACATEPAY_API_KEY: ${ABACATEPAY_API_KEY:-}
+      ABACATEPAY_WEBHOOK_SECRET: ${ABACATEPAY_WEBHOOK_SECRET:-change-me-abacatepay-webhook-secret-min-32-chars}
     ports:
       - "${API_PORT:-4000}:4000"
     healthcheck:
