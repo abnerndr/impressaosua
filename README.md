@@ -10,6 +10,7 @@ Monorepo pnpm workspaces da plataforma [impressaosua.com.br](https://impressaosu
 | `apps/web` | Next.js App Router — site principal |
 | `apps/admin` | Next.js App Router — backoffice |
 | `packages/shared` | Schemas Zod e tipos compartilhados |
+| `packages/model-3d-viewer` | Visualizador 3D (R3F + drei) compartilhado web/admin |
 
 ## Pré-requisitos
 
@@ -36,4 +37,5 @@ pnpm build
 ## Notas
 
 - Prisma/DB e Docker ficam para a tarefa T02.
-- Frontends importam `@impressaosua/shared` (transpilePackages no Next.js).
+- Frontends importam `@impressaosua/shared` e `@impressaosua/model-3d-viewer` (transpilePackages no Next.js).
+- Demo do visualizador: `/visualizador-3d` em web e admin.
