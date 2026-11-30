@@ -7,8 +7,10 @@ import {
 import { ConfigService } from "@nestjs/config";
 import type {
   ApproveArtImageResponse,
+  ApproveArtModelResponse,
   ArtStyle,
   Generate2dResponse,
+  Generate3dInternalResponse,
   Generate3dResponse,
   QuotaDecision,
 } from "@impressaosua/shared";
@@ -284,7 +286,7 @@ export class AiService {
     projectId: string;
     customerId?: string | null;
     anonymousSessionToken?: string | null;
-  }): Promise<Generate3dResponse> {
+  }): Promise<Generate3dInternalResponse> {
     const project = await this.prisma.artProject.findUnique({
       where: { id: params.projectId },
       include: {
@@ -334,7 +336,7 @@ export class AiService {
       });
     }
 
-    const savedModels: Generate3dResponse["models"] = [];
+    const savedModels: Generate3dInternalResponse["models"] = [];
 
     try {
       const pair = await this.model3dPair.generatePair({
@@ -442,6 +444,7 @@ export class AiService {
       optionalPrompt: project.optionalPrompt,
       sourcePhotoUrl: project.sourcePhotoUrl,
       approvedImageId: project.approvedImageId,
+      approvedModelId: project.approvedModelId,
       images: project.images.map((img) => ({
         id: img.id,
         variationIndex: img.variationIndex as 1 | 2 | 3,
@@ -450,15 +453,133 @@ export class AiService {
         isApproved: img.isApproved,
       })),
       // URLs .glb para o viewer; filamento/tempo omitidos no GET público (T10).
-      models: project.models.map((m) => ({
+      models: project.models.map((m) => this.toPublicModel(m)),
+    };
+  }
+
+  /**
+   * Aprova exatamente 1 modelo 3D e avança o projeto para `checkout`.
+   */
+  async approveModel(params: {
+    projectId: string;
+    modelId: string;
+    customerId?: string | null;
+    anonymousSessionToken?: string | null;
+  }): Promise<ApproveArtModelResponse> {
+    const project = await this.prisma.artProject.findUnique({
+      where: { id: params.projectId },
+      include: { models: { orderBy: { variationIndex: "asc" } } },
+    });
+
+    if (!project) {
+      throw new NotFoundException("Projeto de arte não encontrado");
+    }
+
+    await this.assertProjectAccess(project, params);
+
+    if (project.status !== "awaiting_model_approval") {
+      throw new BadRequestException({
+        code: "INVALID_PROJECT_STATUS",
+        message: `Projeto em status "${project.status}" — só é possível aprovar modelo em awaiting_model_approval`,
+      });
+    }
+
+    if (project.approvedModelId) {
+      throw new BadRequestException({
+        code: "MODEL_ALREADY_APPROVED",
+        message: "Este projeto já possui exatamente 1 modelo 3D aprovado",
+      });
+    }
+
+    const target = project.models.find((m) => m.id === params.modelId);
+    if (!target) {
+      throw new NotFoundException("Modelo não pertence a este projeto");
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.artModel.updateMany({
+        where: { artProjectId: project.id },
+        data: { isApproved: false },
+      });
+      await tx.artModel.update({
+        where: { id: target.id },
+        data: { isApproved: true },
+      });
+      await tx.artProject.update({
+        where: { id: project.id },
+        data: {
+          approvedModelId: target.id,
+          status: "checkout",
+        },
+      });
+    });
+
+    const models = await this.prisma.artModel.findMany({
+      where: { artProjectId: project.id },
+      orderBy: { variationIndex: "asc" },
+    });
+
+    const approvedCount = models.filter((m) => m.isApproved).length;
+    if (approvedCount !== 1) {
+      throw new BadRequestException(
+        "Invariante violada: deve existir exatamente 1 modelo aprovado",
+      );
+    }
+
+    return {
+      projectId: project.id,
+      approvedModelId: target.id,
+      status: "checkout",
+      models: models.map((m) => this.toPublicModel(m)),
+    };
+  }
+
+  /** Remove filamento/tempo/custo do payload HTTP público (T10). */
+  toPublicGenerate3dResponse(
+    internal: Generate3dInternalResponse,
+  ): Generate3dResponse {
+    return {
+      projectId: internal.projectId,
+      approvedImageId: internal.approvedImageId,
+      status: internal.status,
+      models: internal.models.map((m) => ({
         id: m.id,
-        variationIndex: m.variationIndex as 1 | 2,
+        variationIndex: m.variationIndex,
         provider3d: m.provider3d,
         glbUrl: m.glbUrl,
         stlUrl: m.stlUrl,
-        volumeCm3Est: m.volumeCm3Est !== null ? Number(m.volumeCm3Est) : null,
+        volumeCm3Est: m.volumeCm3Est ?? null,
         isApproved: m.isApproved,
       })),
+    };
+  }
+
+  private toPublicModel(m: {
+    id: string;
+    variationIndex: number;
+    provider3d: string;
+    glbUrl: string;
+    stlUrl: string | null;
+    volumeCm3Est: { toNumber?: () => number } | number | null;
+    isApproved: boolean;
+  }) {
+    const volume =
+      m.volumeCm3Est === null || m.volumeCm3Est === undefined
+        ? null
+        : typeof m.volumeCm3Est === "number"
+          ? m.volumeCm3Est
+          : typeof m.volumeCm3Est.toNumber === "function"
+            ? m.volumeCm3Est.toNumber()
+            : Number(m.volumeCm3Est);
+
+    return {
+      id: m.id,
+      variationIndex: m.variationIndex as 1 | 2,
+      provider3d: m.provider3d,
+      glbUrl: m.glbUrl,
+      stlUrl: m.stlUrl,
+      volumeCm3Est: volume,
+      isApproved: m.isApproved,
     };
   }
 
@@ -478,7 +599,7 @@ export class AiService {
       isApproved: boolean;
       costUsdEst: { toNumber?: () => number } | number | null;
     }>;
-  }): Generate3dResponse {
+  }): Generate3dInternalResponse {
     const toNum = (
       v: { toNumber?: () => number } | number | null | undefined,
     ): number | null => {

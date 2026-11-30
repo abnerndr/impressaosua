@@ -4,51 +4,55 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ART_STYLE_LABELS,
   artStyleSchema,
-  quoteRequestSchema,
-  type QuoteRequest,
+  checkoutQuoteRequestSchema,
+  type CheckoutQuoteRequest,
 } from "@impressaosua/shared";
 import { useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { submitCheckout } from "@/lib/studio-api";
 
 const styles = artStyleSchema.options;
 
-async function submitQuote(data: QuoteRequest) {
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/quotes`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    },
-  );
+type QuoteRequestFormProps = {
+  artProjectId?: string;
+  catalogItemId?: string;
+  defaultStyle?: CheckoutQuoteRequest["style"];
+};
 
-  if (!response.ok) {
-    throw new Error("Falha ao enviar orçamento");
-  }
-
-  return response.json() as Promise<{ received: boolean; styleLabel: string }>;
-}
-
-export function QuoteRequestForm() {
-  const form = useForm<QuoteRequest>({
-    resolver: zodResolver(quoteRequestSchema),
+export function QuoteRequestForm({
+  artProjectId,
+  catalogItemId,
+  defaultStyle = "toy_box",
+}: QuoteRequestFormProps) {
+  const form = useForm<CheckoutQuoteRequest>({
+    resolver: zodResolver(checkoutQuoteRequestSchema),
     defaultValues: {
       customerName: "",
       whatsapp: "",
-      style: "toy_box",
+      address: "",
+      sizeCm: 12,
+      style: defaultStyle,
       optionalPrompt: "",
+      artProjectId,
+      catalogItemId,
     },
   });
 
-  const mutation = useMutation({ mutationFn: submitQuote });
+  const mutation = useMutation({ mutationFn: submitCheckout });
 
   return (
     <form
       className="flex w-full max-w-md flex-col gap-4"
-      onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+      onSubmit={form.handleSubmit((values) =>
+        mutation.mutate({
+          ...values,
+          artProjectId: artProjectId ?? values.artProjectId,
+          catalogItemId: catalogItemId ?? values.catalogItemId,
+        }),
+      )}
     >
       <div className="space-y-2">
         <Label htmlFor="customerName">Nome</Label>
@@ -71,33 +75,49 @@ export function QuoteRequestForm() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="style">Estilo</Label>
-        <select
-          id="style"
-          className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-          {...form.register("style")}
-        >
-          {styles.map((style) => (
-            <option key={style} value={style}>
-              {ART_STYLE_LABELS[style]}
-            </option>
-          ))}
-        </select>
+        <Label htmlFor="address">Endereço</Label>
+        <Input id="address" {...form.register("address")} />
+        {form.formState.errors.address ? (
+          <p className="text-sm text-destructive">
+            {form.formState.errors.address.message}
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="optionalPrompt">Prompt opcional</Label>
-        <Input id="optionalPrompt" {...form.register("optionalPrompt")} />
+        <Label htmlFor="sizeCm">Tamanho (cm)</Label>
+        <Input
+          id="sizeCm"
+          type="number"
+          min={5}
+          max={40}
+          {...form.register("sizeCm", { valueAsNumber: true })}
+        />
       </div>
+
+      {!artProjectId && !catalogItemId ? (
+        <div className="space-y-2">
+          <Label htmlFor="style">Estilo</Label>
+          <select
+            id="style"
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            {...form.register("style")}
+          >
+            {styles.map((style) => (
+              <option key={style} value={style}>
+                {ART_STYLE_LABELS[style]}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
 
       <Button type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? "Enviando…" : "Solicitar orçamento"}
       </Button>
 
       {mutation.isSuccess ? (
-        <p className="text-sm text-muted-foreground">
-          Recebido — estilo: {mutation.data.styleLabel}
-        </p>
+        <p className="text-sm text-muted-foreground">{mutation.data.message}</p>
       ) : null}
 
       {mutation.isError ? (

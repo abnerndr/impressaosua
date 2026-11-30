@@ -227,6 +227,8 @@ model QuoteOrder {
   catalogItemId        String?          @map("catalog_item_id")
   artProjectId         String?          @map("art_project_id")
   sizeCm               Decimal          @map("size_cm") @db.Decimal(8, 2)
+  /** Endereço informado no checkout (T10) — sem dados de filamento/tempo. */
+  shippingAddress      String           @map("shipping_address")
   estimatedFilamentG   Decimal          @map("estimated_filament_g") @db.Decimal(10, 2)
   estimatedPrintHours  Decimal          @map("estimated_print_hours") @db.Decimal(10, 2)
   calculatedPrice      Decimal          @map("calculated_price") @db.Decimal(10, 2)

@@ -13,11 +13,14 @@ import {
 type AuthLoginButtonsProps = {
   /** Exibe botão de login mock (dev). */
   showMock?: boolean;
+  /** Se true, não redireciona após login mock (útil em modal do estúdio). */
+  stayOnPage?: boolean;
   onAuthenticated?: () => void;
 };
 
 export function AuthLoginButtons({
   showMock = process.env.NODE_ENV !== "production",
+  stayOnPage = false,
   onAuthenticated,
 }: AuthLoginButtonsProps) {
   const router = useRouter();
@@ -35,7 +38,9 @@ export function AuthLoginButtons({
       });
       await syncLocalHistory();
       onAuthenticated?.();
-      router.push("/minhas-artes");
+      if (!stayOnPage) {
+        router.push("/minhas-artes");
+      }
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha no login mock");

@@ -1,11 +1,18 @@
-import { quoteRequestSchema, type QuoteRequest } from "@impressaosua/shared";
+import {
+  checkoutQuoteRequestSchema,
+  type CheckoutQuoteRequest,
+} from "@impressaosua/shared";
 
-/** DTO tipado + schema Zod para o pipe global de validação. */
+/** DTO tipado + schema Zod para o pipe global de validação (T10 checkout). */
 export class CreateQuoteDto {
-  static zodSchema = quoteRequestSchema;
+  static zodSchema = checkoutQuoteRequestSchema;
 
-  customerName!: QuoteRequest["customerName"];
-  whatsapp!: QuoteRequest["whatsapp"];
-  style!: QuoteRequest["style"];
-  optionalPrompt?: QuoteRequest["optionalPrompt"];
+  customerName!: CheckoutQuoteRequest["customerName"];
+  whatsapp!: CheckoutQuoteRequest["whatsapp"];
+  address!: CheckoutQuoteRequest["address"];
+  sizeCm!: CheckoutQuoteRequest["sizeCm"];
+  artProjectId?: CheckoutQuoteRequest["artProjectId"];
+  catalogItemId?: CheckoutQuoteRequest["catalogItemId"];
+  style?: CheckoutQuoteRequest["style"];
+  optionalPrompt?: CheckoutQuoteRequest["optionalPrompt"];
 }

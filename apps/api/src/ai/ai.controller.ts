@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -16,13 +17,17 @@ import {
 } from "../auth/customer-jwt.service";
 import { ANON_COOKIE_NAME } from "../quota/anon-session-cookie.service";
 import { QuotaService } from "../quota/quota.service";
+import { StorageService } from "../storage/storage.service";
 import { AiService } from "./ai.service";
 import { ApproveImageDto } from "./dto/approve-image.dto";
+import { ApproveModelDto } from "./dto/approve-model.dto";
 import { Generate2dDto } from "./dto/generate-2d.dto";
+import { UploadPhotoDto } from "./dto/upload-photo.dto";
 
 /**
  * Pipeline LangChain: foto → 3 imagens 2D → aprovação → 2 modelos 3D.
  * Cota validada apenas na geração 2D (T05); falhas 3D não consomem cota (T07).
+ * Respostas públicas nunca incluem filamento/tempo (T10).
  */
 @Controller("ai")
 export class AiController {
@@ -31,6 +36,7 @@ export class AiController {
     private readonly quota: QuotaService,
     private readonly jwt: CustomerJwtService,
     private readonly auth: AuthService,
+    private readonly storage: StorageService,
   ) {}
 
   /** Metadados do pipeline (provedores 2D/3D ativos + Tools). */
@@ -45,6 +51,40 @@ export class AiController {
       modelVariationCount: 2,
       tool3d: this.ai.getImageTo3dTool().name,
     };
+  }
+
+  /**
+   * Upload da foto de referência (data URL → S3 ou URL mock).
+   * Não consome cota.
+   */
+  @Post("upload-photo")
+  @HttpCode(201)
+  async uploadPhoto(@Body() body: UploadPhotoDto) {
+    const parsed = parseDataUrl(body.dataUrl);
+    const filename = body.filename ?? `photo${parsed.extension}`;
+    const accessKey = process.env.S3_ACCESS_KEY_ID;
+    const secret = process.env.S3_SECRET_ACCESS_KEY;
+
+    if (!accessKey || !secret) {
+      const key = this.storage.buildObjectKey(
+        "arts/photos",
+        filename,
+        parsed.contentType,
+      );
+      return {
+        url: this.storage.getPublicUrl(key),
+        key,
+        mock: true,
+      };
+    }
+
+    const uploaded = await this.storage.upload({
+      buffer: parsed.buffer,
+      contentType: parsed.contentType,
+      folder: "arts/photos",
+      filename,
+    });
+    return { url: uploaded.url, key: uploaded.key, mock: false };
   }
 
   /**
@@ -114,6 +154,7 @@ export class AiController {
   /**
    * Gera 2 modelos 3D (`.glb`) a partir da imagem aprovada.
    * Não consome cota; falhas de API permitem retry sem queimar geração.
+   * Resposta pública **sem** filamento/tempo (T10).
    */
   @Post("projects/:projectId/generate-3d")
   @HttpCode(201)
@@ -121,8 +162,27 @@ export class AiController {
     @Param("projectId") projectId: string,
     @Req() req: Request,
   ) {
-    return this.ai.generate3dModels({
+    const internal = await this.ai.generate3dModels({
       projectId,
+      customerId: await this.tryCustomerId(req),
+      anonymousSessionToken: this.anonCookie(req),
+    });
+    return this.ai.toPublicGenerate3dResponse(internal);
+  }
+
+  /**
+   * Aprova exatamente 1 modelo 3D → status `checkout`.
+   */
+  @Post("projects/:projectId/approve-model")
+  @HttpCode(200)
+  async approveModel(
+    @Param("projectId") projectId: string,
+    @Body() body: ApproveModelDto,
+    @Req() req: Request,
+  ) {
+    return this.ai.approveModel({
+      projectId,
+      modelId: body.modelId,
       customerId: await this.tryCustomerId(req),
       anonymousSessionToken: this.anonCookie(req),
     });
@@ -163,4 +223,37 @@ export class AiController {
     }
     return req.ip ?? req.socket.remoteAddress ?? null;
   }
+}
+
+function parseDataUrl(input: string): {
+  buffer: Buffer;
+  contentType: string;
+  extension: string;
+} {
+  const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i.exec(
+    input.trim(),
+  );
+  if (match) {
+    const contentType = match[1]!.toLowerCase().replace("image/jpg", "image/jpeg");
+    const buffer = Buffer.from(match[2]!, "base64");
+    return {
+      buffer,
+      contentType,
+      extension: contentType === "image/png" ? ".png" : contentType === "image/webp" ? ".webp" : ".jpg",
+    };
+  }
+
+  // Base64 puro — assume JPEG.
+  if (/^[A-Za-z0-9+/=\s]+$/.test(input) && input.replace(/\s/g, "").length > 32) {
+    return {
+      buffer: Buffer.from(input.replace(/\s/g, ""), "base64"),
+      contentType: "image/jpeg",
+      extension: ".jpg",
+    };
+  }
+
+  throw new BadRequestException({
+    code: "INVALID_PHOTO",
+    message: "Envie uma data URL de imagem (jpeg/png/webp) ou base64 válido",
+  });
 }

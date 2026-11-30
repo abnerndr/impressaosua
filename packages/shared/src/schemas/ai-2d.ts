@@ -20,7 +20,18 @@ export type ArtImageVariationIndex = z.infer<
  * A foto já deve estar acessível por URL (upload prévio no S3 / MinIO).
  */
 export const generate2dRequestSchema = z.object({
-  sourcePhotoUrl: z.string().url().max(2048),
+  /** URL HTTP(S) ou `s3://` (mock local sem MinIO). */
+  sourcePhotoUrl: z
+    .string()
+    .min(8)
+    .max(2048)
+    .refine(
+      (value) =>
+        /^https?:\/\//i.test(value) ||
+        /^s3:\/\//i.test(value) ||
+        value.startsWith("/"),
+      "URL da foto inválida",
+    ),
   style: artStyleSchema,
   optionalPrompt: z.string().trim().max(500).optional(),
 });
@@ -30,7 +41,16 @@ export type Generate2dRequest = z.infer<typeof generate2dRequestSchema>;
 export const artImageSchema = z.object({
   id: z.string().min(1),
   variationIndex: artImageVariationIndexSchema,
-  imageUrl: z.string().url(),
+  imageUrl: z
+    .string()
+    .min(1)
+    .refine(
+      (value) =>
+        /^https?:\/\//i.test(value) ||
+        /^s3:\/\//i.test(value) ||
+        value.startsWith("/"),
+      "URL de imagem inválida",
+    ),
   promptUsed: z.string(),
   isApproved: z.boolean(),
 });
@@ -42,7 +62,7 @@ export const generate2dResponseSchema = z.object({
   style: artStyleSchema,
   status: z.string(),
   optionalPrompt: z.string().nullable(),
-  sourcePhotoUrl: z.string().url(),
+  sourcePhotoUrl: z.string().min(1),
   images: z.array(artImageSchema).length(ART_IMAGE_VARIATION_COUNT),
   quota: z.object({
     code: quotaCodeSchema,
