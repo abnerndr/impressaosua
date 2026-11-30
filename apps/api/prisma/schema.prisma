@@ -1,0 +1,278 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthProvider {
+  google
+  apple
+}
+
+enum AdminRole {
+  ADMIN
+  COMMERCIAL
+}
+
+enum ArtStyle {
+  toy_box
+  vinyl_chibi
+  realistic_miniature
+}
+
+enum ArtProjectStatus {
+  draft
+  generating_2d
+  awaiting_image_approval
+  generating_3d
+  awaiting_model_approval
+  checkout
+  quoted
+  cancelled
+}
+
+enum QuoteItemType {
+  catalog
+  custom_art
+}
+
+enum QuoteOrderStatus {
+  pending_review
+  approved_awaiting_payment
+  paid
+  printing
+  shipped
+}
+
+enum PaymentProvider {
+  asaas
+  abacatepay
+}
+
+enum PaymentMethod {
+  credit_card
+  pix
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  cancelled
+  expired
+}
+
+enum NotificationChannel {
+  backoffice
+  whatsapp
+}
+
+enum DeliveryStatus {
+  pending
+  sent
+  failed
+}
+
+model Customer {
+  id             String       @id @default(cuid())
+  name           String?
+  email          String       @unique
+  whatsapp       String?
+  authProvider   AuthProvider @map("auth_provider")
+  providerUserId String       @map("provider_user_id")
+  hasPurchased   Boolean      @default(false) @map("has_purchased")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  anonymousSessions AnonymousSession[]
+  artProjects       ArtProject[]
+  quotesOrders      QuoteOrder[]
+
+  @@unique([authProvider, providerUserId])
+  @@map("customers")
+}
+
+model AdminUser {
+  id                 String    @id @default(cuid())
+  name               String
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  whatsapp           String?
+  role               AdminRole @default(COMMERCIAL)
+  receiveQuoteAlerts Boolean   @default(true) @map("receive_quote_alerts")
+  totpSecretEnc      String?   @map("totp_secret_enc")
+  totpEnabled        Boolean   @default(false) @map("totp_enabled")
+  active             Boolean   @default(true)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  approvedQuotes QuoteOrder[]   @relation("ApprovedByAdmin")
+  notifications  Notification[]
+
+  @@map("admin_users")
+}
+
+model AnonymousSession {
+  id                  String    @id @default(cuid())
+  sessionTokenHash    String    @unique @map("session_token_hash")
+  ipHash              String?   @map("ip_hash")
+  generationsCount    Int       @default(0) @map("generations_count")
+  migratedCustomerId  String?   @map("migrated_customer_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  migratedCustomer Customer?    @relation(fields: [migratedCustomerId], references: [id])
+  artProjects      ArtProject[]
+
+  @@map("anonymous_sessions")
+}
+
+model CatalogItem {
+  id                   String   @id @default(cuid())
+  slug                 String   @unique
+  title                String
+  description          String
+  category             String
+  basePrice            Decimal  @map("base_price") @db.Decimal(10, 2)
+  estimatedFilamentG   Decimal  @map("estimated_filament_g") @db.Decimal(10, 2)
+  estimatedPrintHours  Decimal  @map("estimated_print_hours") @db.Decimal(10, 2)
+  imagesJson           Json     @default("[]") @map("images_json")
+  previewGlbUrl        String?  @map("preview_glb_url")
+  stlFileUrl           String?  @map("stl_file_url")
+  active               Boolean  @default(true)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  quotesOrders QuoteOrder[]
+
+  @@map("catalog_items")
+}
+
+model ArtProject {
+  id                 String           @id @default(cuid())
+  customerId         String?          @map("customer_id")
+  anonymousSessionId String?          @map("anonymous_session_id")
+  style              ArtStyle
+  sourcePhotoUrl     String           @map("source_photo_url")
+  optionalPrompt     String?          @map("optional_prompt")
+  status             ArtProjectStatus @default(draft)
+  /// ID da art_images aprovada (sem FK circular; use is_approved + este campo)
+  approvedImageId    String?          @map("approved_image_id")
+  /// ID da art_models aprovada (sem FK circular; use is_approved + este campo)
+  approvedModelId    String?          @map("approved_model_id")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  customer         Customer?         @relation(fields: [customerId], references: [id])
+  anonymousSession AnonymousSession? @relation(fields: [anonymousSessionId], references: [id])
+  images           ArtImage[]
+  models           ArtModel[]
+  quotesOrders     QuoteOrder[]
+
+  @@map("art_projects")
+}
+
+model ArtImage {
+  id             String  @id @default(cuid())
+  artProjectId   String  @map("art_project_id")
+  variationIndex Int     @map("variation_index")
+  imageUrl       String  @map("image_url")
+  promptUsed     String  @map("prompt_used")
+  isApproved     Boolean @default(false) @map("is_approved")
+
+  artProject ArtProject @relation(fields: [artProjectId], references: [id], onDelete: Cascade)
+
+  @@unique([artProjectId, variationIndex])
+  @@map("art_images")
+}
+
+model ArtModel {
+  id             String   @id @default(cuid())
+  artProjectId   String   @map("art_project_id")
+  variationIndex Int      @map("variation_index")
+  provider3d     String   @map("provider_3d")
+  glbUrl         String   @map("glb_url")
+  stlUrl         String?  @map("stl_url")
+  volumeCm3Est   Decimal? @map("volume_cm3_est") @db.Decimal(12, 4)
+  isApproved     Boolean  @default(false) @map("is_approved")
+  costUsdEst     Decimal? @map("cost_usd_est") @db.Decimal(10, 4)
+
+  artProject ArtProject @relation(fields: [artProjectId], references: [id], onDelete: Cascade)
+
+  @@unique([artProjectId, variationIndex])
+  @@map("art_models")
+}
+
+model PricingSettings {
+  id                        String   @id @default("default")
+  filamentCostPerGram       Decimal  @map("filament_cost_per_gram") @db.Decimal(10, 4)
+  printerHourCost           Decimal  @map("printer_hour_cost") @db.Decimal(10, 2)
+  energyAndWearFactor       Decimal  @map("energy_and_wear_factor") @db.Decimal(10, 4)
+  profitMarginPct           Decimal  @map("profit_margin_pct") @db.Decimal(5, 2)
+  freeLoggedGenerationsLimit Int     @default(5) @map("free_logged_generations_limit")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+
+  @@map("pricing_settings")
+}
+
+model QuoteOrder {
+  id                   String           @id @default(cuid())
+  customerId           String           @map("customer_id")
+  itemType             QuoteItemType    @map("item_type")
+  catalogItemId        String?          @map("catalog_item_id")
+  artProjectId         String?          @map("art_project_id")
+  sizeCm               Decimal          @map("size_cm") @db.Decimal(8, 2)
+  estimatedFilamentG   Decimal          @map("estimated_filament_g") @db.Decimal(10, 2)
+  estimatedPrintHours  Decimal          @map("estimated_print_hours") @db.Decimal(10, 2)
+  calculatedPrice      Decimal          @map("calculated_price") @db.Decimal(10, 2)
+  finalPrice           Decimal?         @map("final_price") @db.Decimal(10, 2)
+  status               QuoteOrderStatus @default(pending_review)
+  paymentToken         String?          @unique @map("payment_token")
+  approvedByAdminId    String?          @map("approved_by_admin_id")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  catalogItem     CatalogItem?  @relation(fields: [catalogItemId], references: [id])
+  artProject      ArtProject?   @relation(fields: [artProjectId], references: [id])
+  approvedByAdmin AdminUser?    @relation("ApprovedByAdmin", fields: [approvedByAdminId], references: [id])
+  payments        Payment[]
+  notifications   Notification[]
+
+  @@map("quotes_orders")
+}
+
+model Payment {
+  id           String          @id @default(cuid())
+  quoteOrderId String          @map("quote_order_id")
+  provider     PaymentProvider
+  method       PaymentMethod
+  externalId   String?         @map("external_id")
+  paymentUrl   String?         @map("payment_url")
+  pixQrCode    String?         @map("pix_qr_code")
+  status       PaymentStatus   @default(pending)
+  paidAt       DateTime?       @map("paid_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  quoteOrder QuoteOrder @relation(fields: [quoteOrderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Notification {
+  id             String              @id @default(cuid())
+  targetAdminId  String              @map("target_admin_id")
+  quoteOrderId   String?             @map("quote_order_id")
+  channel        NotificationChannel
+  message        String
+  readAt         DateTime?           @map("read_at")
+  deliveryStatus DeliveryStatus      @default(pending) @map("delivery_status")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  targetAdmin AdminUser   @relation(fields: [targetAdminId], references: [id], onDelete: Cascade)
+  quoteOrder  QuoteOrder? @relation(fields: [quoteOrderId], references: [id], onDelete: SetNull)
+
+  @@map("notifications")
+}

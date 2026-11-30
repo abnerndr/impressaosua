@@ -6,7 +6,7 @@ Monorepo pnpm workspaces da plataforma [impressaosua.com.br](https://impressaosu
 
 | Pacote | Descrição |
 | :--- | :--- |
-| `apps/api` | NestJS — API central (CORS + validação Zod global) |
+| `apps/api` | NestJS — API central (Prisma, Storage S3, CORS, Zod) |
 | `apps/web` | Next.js App Router — site principal |
 | `apps/admin` | Next.js App Router — backoffice |
 | `packages/shared` | Schemas Zod e tipos compartilhados |
@@ -15,13 +15,36 @@ Monorepo pnpm workspaces da plataforma [impressaosua.com.br](https://impressaosu
 
 - Node.js ≥ 20
 - [pnpm](https://pnpm.io/) 10+
+- Docker + Docker Compose (para stack completa)
 
-## Setup
+## Setup local (apps)
 
 ```bash
+cp .env.example .env
 pnpm install
 pnpm build:shared
+pnpm --filter @impressaosua/api prisma:generate
 ```
+
+Com Postgres no ar (`DATABASE_URL` no `.env`):
+
+```bash
+pnpm --filter @impressaosua/api prisma:migrate
+pnpm --filter @impressaosua/api prisma:seed
+```
+
+## Docker Compose
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Serviços: Postgres `:5432`, MinIO `:9000`/`:9001`, API `:4000`, Web `:3000`, Admin `:3001`.
+
+Evolution API (opcional): `docker compose --profile evolution up -d`.
+
+Produção Dokploy: ver [`docs/deploy-dokploy.md`](./docs/deploy-dokploy.md) e `docker-compose.dokploy.yml`.
 
 ## Scripts
 
@@ -32,8 +55,3 @@ pnpm --filter @impressaosua/admin dev       # :3001
 pnpm typecheck
 pnpm build
 ```
-
-## Notas
-
-- Prisma/DB e Docker ficam para a tarefa T02.
-- Frontends importam `@impressaosua/shared` (transpilePackages no Next.js).

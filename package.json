@@ -8,6 +8,9 @@
     "dev:api": "pnpm --filter @impressaosua/api start:dev",
     "dev:web": "pnpm --filter @impressaosua/web dev",
     "dev:admin": "pnpm --filter @impressaosua/admin dev",
+    "db:generate": "pnpm --filter @impressaosua/api prisma:generate",
+    "db:migrate": "pnpm --filter @impressaosua/api prisma:migrate",
+    "db:seed": "pnpm --filter @impressaosua/api prisma:seed",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint"
   },
