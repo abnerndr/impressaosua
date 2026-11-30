@@ -1,0 +1,212 @@
+name: impressaosua
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-impressaosua}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-impressaosua}
+      POSTGRES_DB: ${POSTGRES_DB:-impressaosua}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-impressaosua} -d ${POSTGRES_DB:-impressaosua}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_started
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $${MINIO_ROOT_USER:-minioadmin} $${MINIO_ROOT_PASSWORD:-minioadmin}; do sleep 1; done;
+      mc mb --ignore-existing local/$${S3_BUCKET:-impressaosua};
+      mc anonymous set download local/$${S3_BUCKET:-impressaosua}/public || true;
+      exit 0;
+      "
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      S3_BUCKET: ${S3_BUCKET:-impressaosua}
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-impressaosua}:${POSTGRES_PASSWORD:-impressaosua}@postgres:5432/${POSTGRES_DB:-impressaosua}?schema=public
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-http://localhost:3001}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-change-me-admin-jwt-secret-min-32-chars}
+      ADMIN_TOTP_ENCRYPTION_KEY: ${ADMIN_TOTP_ENCRYPTION_KEY:-change-me-admin-totp-encryption-key}
+      ADMIN_TOTP_ISSUER: ${ADMIN_TOTP_ISSUER:-ImpressaoSua Admin}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      S3_BUCKET: ${S3_BUCKET:-impressaosua}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9000/impressaosua}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@impressaosua.com.br}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMeAdmin123!}
+
+      CUSTOMER_JWT_SECRET: ${CUSTOMER_JWT_SECRET:-change-me-customer-jwt-secret-min-16}
+      CUSTOMER_JWT_EXPIRES_IN: ${CUSTOMER_JWT_EXPIRES_IN:-7d}
+      CUSTOMER_COOKIE_MAX_AGE_DAYS: ${CUSTOMER_COOKIE_MAX_AGE_DAYS:-7}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ANON_SESSION_SECRET: ${ANON_SESSION_SECRET:-change-me-anon-session-secret-min-16}
+      ANON_IP_HASH_SALT: ${ANON_IP_HASH_SALT:-change-me-anon-ip-hash-salt}
+      ANON_COOKIE_MAX_AGE_DAYS: ${ANON_COOKIE_MAX_AGE_DAYS:-30}
+      AUTH_OAUTH_MODE: ${AUTH_OAUTH_MODE:-mock}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:4000/auth/google/callback}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+      APPLE_REDIRECT_URI: ${APPLE_REDIRECT_URI:-http://localhost:4000/auth/apple/callback}
+      AI_IMAGE_PROVIDER: ${AI_IMAGE_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-2.0-flash-preview-image-generation}
+      FAL_KEY: ${FAL_KEY:-}
+      FAL_IMAGE_MODEL: ${FAL_IMAGE_MODEL:-fal-ai/flux/dev/image-to-image}
+      AI_3D_PROVIDER: ${AI_3D_PROVIDER:-mock}
+      FAL_TRELLIS_MODEL: ${FAL_TRELLIS_MODEL:-fal-ai/trellis}
+      FAL_HUNYUAN_MODEL: ${FAL_HUNYUAN_MODEL:-fal-ai/hunyuan3d/v21}
+      TRIPO3D_API_KEY: ${TRIPO3D_API_KEY:-}
+      REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN:-}
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-http://evolution-api:8080}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-change-me-evolution-key}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-impressaosua}
+      EVOLUTION_USE_MOCK: ${EVOLUTION_USE_MOCK:-true}
+      ASAAS_USE_MOCK: ${ASAAS_USE_MOCK:-true}
+      ASAAS_API_URL: ${ASAAS_API_URL:-https://sandbox.asaas.com/api}
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-change-me-asaas-webhook-token-min-32-chars}
+      ABACATEPAY_USE_MOCK: ${ABACATEPAY_USE_MOCK:-true}
+      ABACATEPAY_API_URL: ${ABACATEPAY_API_URL:-https://api.abacatepay.com}
+      ABACATEPAY_API_KEY: ${ABACATEPAY_API_KEY:-}
+      ABACATEPAY_WEBHOOK_SECRET: ${ABACATEPAY_WEBHOOK_SECRET:-change-me-abacatepay-webhook-secret-min-32-chars}
+
+    ports:
+      - "${API_PORT:-4000}:4000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PORT: 3001
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    ports:
+      - "${ADMIN_PORT:-3001}:3001"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3001').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Opcional: Evolution API local. Subir com: docker compose --profile evolution up -d
+  evolution-api:
+    profiles: ["evolution"]
+    image: atendai/evolution-api:v2.2.3
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8080}
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-change-me-evolution-key}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://${POSTGRES_USER:-impressaosua}:${POSTGRES_PASSWORD:-impressaosua}@postgres:5432/${POSTGRES_DB:-impressaosua}?schema=evolution
+    ports:
+      - "${EVOLUTION_PORT:-8080}:8080"
+
+volumes:
+  postgres_data:
+  minio_data:
