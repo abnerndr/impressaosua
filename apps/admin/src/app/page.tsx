@@ -1,48 +1,115 @@
+"use client";
+
 import Link from "next/link";
-import { ART_STYLE_LABELS } from "@impressaosua/shared";
-import { QuoteRequestForm } from "@/components/quote-request-form";
+import { useQuery } from "@tanstack/react-query";
+import { AdminShell } from "@/components/admin-shell";
+import { Button } from "@/components/ui/button";
+import { adminApi } from "@/lib/api";
+import { QUOTE_STATUS_LABELS, formatBrl, formatDate } from "@/lib/status-labels";
 
 export default function AdminHomePage() {
+  const pendingQuery = useQuery({
+    queryKey: ["admin-quotes", "pending_review"],
+    queryFn: () => adminApi.listQuotes("pending_review"),
+  });
+
+  const printQuery = useQuery({
+    queryKey: ["admin-print-queue"],
+    queryFn: adminApi.listPrintQueue,
+  });
+
+  const pending = pendingQuery.data ?? [];
+  const printing = (printQuery.data ?? []).filter(
+    (q) => q.status === "paid" || q.status === "printing",
+  );
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-6 py-16">
-      <header className="space-y-2">
-        <p className="text-sm text-muted-foreground">admin.impressaosua.com.br</p>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Impressão Sua — Backoffice
-        </h1>
-        <p className="text-muted-foreground">
-          Bootstrap T01 — admin com a mesma stack do site e schemas de{" "}
-          <code>@impressaosua/shared</code>.
-        </p>
-      </header>
+    <AdminShell>
+      <section className="space-y-8">
+        <header className="space-y-2">
+          <h1 className="text-3xl font-semibold tracking-tight">Painel</h1>
+          <p className="max-w-2xl text-muted-foreground">
+            Fila de orçamentos, catálogo, precificação e impressão — filamento e
+            horas só aparecem aqui no backoffice.
+          </p>
+        </header>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Visualizador 3D (T08)</h2>
-        <p className="text-sm text-muted-foreground">
-          Componente compartilhado <code>@impressaosua/model-3d-viewer</code>{" "}
-          para revisar modelos no backoffice.
-        </p>
-        <Link
-          href="/visualizador-3d"
-          className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          Abrir visualizador 3D
-        </Link>
-      </section>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild>
+            <Link href="/orcamentos">Orçamentos</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/impressao">Fila de impressão</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/catalogo">Catálogo</Link>
+          </Button>
+        </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Estilos do catálogo (shared)</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          {Object.values(ART_STYLE_LABELS).map((label) => (
-            <li key={label}>{label}</li>
-          ))}
-        </ul>
-      </section>
+        <div className="grid gap-8 lg:grid-cols-2">
+          <section className="space-y-3">
+            <h2 className="text-lg font-medium">
+              Pendentes ({pending.length})
+            </h2>
+            {pendingQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">Carregando…</p>
+            ) : pending.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum orçamento aguardando revisão.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {pending.slice(0, 5).map((q) => (
+                  <li key={q.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-medium">
+                        {q.customerName ?? "Cliente"} · {formatBrl(q.calculatedPrice)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDate(q.createdAt)} · {QUOTE_STATUS_LABELS[q.status]}
+                      </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/orcamentos/${q.id}`}>Abrir</Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Formulário demo (RHF + Zod shared)</h2>
-        <QuoteRequestForm />
+          <section className="space-y-3">
+            <h2 className="text-lg font-medium">
+              Impressão ({printing.length})
+            </h2>
+            {printQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">Carregando…</p>
+            ) : printing.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum pedido pago na fila.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {printing.slice(0, 5).map((q) => (
+                  <li key={q.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div>
+                      <p className="font-medium">
+                        {q.customerName ?? "Cliente"} · {QUOTE_STATUS_LABELS[q.status]}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatBrl(q.finalPrice ?? q.calculatedPrice)}
+                      </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/impressao">Fila</Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </section>
-    </main>
+    </AdminShell>
   );
 }

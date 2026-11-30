@@ -17,12 +17,16 @@ O Postgres **não** publica porta no host — só acessível na rede interna `im
 ## Pré-requisitos
 
 1. Repositório conectado ao Dokploy (branch de produção).
-2. Variáveis de ambiente preenchidas (base em `.env.example`):
+2. Variáveis de ambiente preenchidas (base em `.env.example` — **nunca** commitar valores reais):
    - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
    - `S3_*` apontando para **Cloudflare R2** (recomendado) ou MinIO gerenciado
    - `WEB_ORIGIN`, `ADMIN_ORIGIN`, `NEXT_PUBLIC_API_URL`
    - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (primeiro bootstrap; troque após login)
-   - Auth clientes: `CUSTOMER_JWT_SECRET`, `GOOGLE_*`, `APPLE_*` (ver [`auth-google-apple.md`](./auth-google-apple.md))
+   - Auth clientes: `CUSTOMER_JWT_SECRET`, `ANON_SESSION_SECRET`, `GOOGLE_*`, `APPLE_*` (ver [`auth-google-apple.md`](./auth-google-apple.md))
+   - Auth admin: `ADMIN_JWT_SECRET`, `ADMIN_TOTP_ENCRYPTION_KEY` (ver [`auth-admin-2fa.md`](./auth-admin-2fa.md))
+   - IA: `AI_IMAGE_PROVIDER`, `AI_3D_PROVIDER`, `GEMINI_API_KEY` / `FAL_KEY` conforme ambiente
+   - WhatsApp: `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `EVOLUTION_USE_MOCK=false` (ver [`whatsapp-evolution.md`](./whatsapp-evolution.md))
+   - Pagamentos: `ASAAS_*`, `ABACATEPAY_*` com `*_USE_MOCK=false` (ver [`pagamentos-asaas-abacatepay.md`](./pagamentos-asaas-abacatepay.md))
 3. DNS dos 3 hosts apontando para o servidor Dokploy.
 
 ## Passos
@@ -66,8 +70,20 @@ O módulo `StorageModule` da API usa o SDK S3 e é compatível com MinIO (local)
 
 Evolution API é **opcional** no compose local (`--profile evolution`). Em produção, aponte `EVOLUTION_*` para uma instância externa.
 
+### Subida local do zero
+
+```bash
+cp .env.example .env
+# Requer Docker Engine/Desktop com o daemon ativo
+docker compose up --build
+```
+
+Se o ambiente cloud/CI não tiver daemon (`Cannot connect to the Docker daemon`), rode o compose em uma máquina local. Os testes unitários (`pnpm --filter @impressaosua/api test`) não dependem do Docker.
+
 ## Troubleshooting
 
+- **Docker daemon ausente:** instale/inicie Docker Desktop ou o serviço `docker` no host; o compose não sobe sem daemon.
 - **API unhealthy:** verifique `DATABASE_URL` e logs de `prisma migrate deploy`.
 - **Upload falha:** confira `S3_ENDPOINT`, credenciais e bucket.
 - **CORS:** `WEB_ORIGIN` e `ADMIN_ORIGIN` devem bater com os domínios públicos HTTPS.
+- **WhatsApp/pagamentos em mock:** com `EVOLUTION_USE_MOCK` / `ASAAS_USE_MOCK` / `ABACATEPAY_USE_MOCK=true` o fluxo fecha em memória — útil para smoke sem provedores externos.

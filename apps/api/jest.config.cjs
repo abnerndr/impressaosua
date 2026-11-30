@@ -4,6 +4,16 @@ module.exports = {
   testEnvironment: "node",
   rootDir: ".",
   testMatch: ["<rootDir>/src/**/*.spec.ts"],
+  /** Specs Vitest (imports de 'vitest') ficam de fora do Jest. */
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "/dist/",
+    "/src/admin-auth/",
+    "/src/payments/",
+    "/src/whatsapp/",
+    "/src/quotes/",
+  ],
+  modulePathIgnorePatterns: ["<rootDir>/dist/"],
   moduleFileExtensions: ["ts", "js", "json"],
   clearMocks: true,
   moduleNameMapper: {
