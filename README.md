@@ -6,7 +6,7 @@ Monorepo pnpm workspaces da plataforma [impressaosua.com.br](https://impressaosu
 
 | Pacote | Descrição |
 | :--- | :--- |
-| `apps/api` | NestJS — API central (Prisma, Storage S3, CORS, Zod) |
+| `apps/api` | NestJS — API central (Prisma, Storage S3, Auth Google/Apple, CORS, Zod) |
 | `apps/web` | Next.js App Router — site principal |
 | `apps/admin` | Next.js App Router — backoffice |
 | `packages/shared` | Schemas Zod e tipos compartilhados |
@@ -45,6 +45,8 @@ Serviços: Postgres `:5432`, MinIO `:9000`/`:9001`, API `:4000`, Web `:3000`, Ad
 Evolution API (opcional): `docker compose --profile evolution up -d`.
 
 Produção Dokploy: ver [`docs/deploy-dokploy.md`](./docs/deploy-dokploy.md) e `docker-compose.dokploy.yml`.
+
+Auth clientes (Google/Apple + sync de histórico): [`docs/auth-google-apple.md`](./docs/auth-google-apple.md).
 
 ## Scripts
 

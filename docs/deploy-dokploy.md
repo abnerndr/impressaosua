@@ -22,6 +22,7 @@ O Postgres **não** publica porta no host — só acessível na rede interna `im
    - `S3_*` apontando para **Cloudflare R2** (recomendado) ou MinIO gerenciado
    - `WEB_ORIGIN`, `ADMIN_ORIGIN`, `NEXT_PUBLIC_API_URL`
    - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (primeiro bootstrap; troque após login)
+   - Auth clientes: `CUSTOMER_JWT_SECRET`, `GOOGLE_*`, `APPLE_*` (ver [`auth-google-apple.md`](./auth-google-apple.md))
 3. DNS dos 3 hosts apontando para o servidor Dokploy.
 
 ## Passos
