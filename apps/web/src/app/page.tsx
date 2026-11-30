@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ART_STYLE_LABELS } from "@impressaosua/shared";
 import { QuoteRequestForm } from "@/components/quote-request-form";
 
@@ -12,6 +13,20 @@ export default function HomePage() {
           <code>@impressaosua/shared</code>.
         </p>
       </header>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-medium">Visualizador 3D (T08)</h2>
+        <p className="text-sm text-muted-foreground">
+          Compare duas variações de modelo, gire 360°, dê zoom e aprove a
+          escolhida.
+        </p>
+        <Link
+          href="/visualizador-3d"
+          className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Abrir visualizador 3D
+        </Link>
+      </section>
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Estilos disponíveis</h2>

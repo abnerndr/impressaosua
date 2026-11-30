@@ -14,9 +14,14 @@ export default function AdminHomePage() {
           impressão entram nas próximas tarefas; contas internas já estão
           disponíveis para Administradores.
         </p>
-        <Button asChild variant="outline">
-          <Link href="/contas">Gerenciar contas</Link>
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="outline">
+            <Link href="/contas">Gerenciar contas</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/visualizador-3d">Visualizador 3D</Link>
+          </Button>
+        </div>
       </section>
     </AdminShell>
   );
