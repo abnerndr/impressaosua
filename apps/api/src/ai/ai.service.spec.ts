@@ -4,6 +4,12 @@ import { AiService } from "./ai.service";
 import { FalImageProvider } from "./tools/fal-image.provider";
 import { GeminiImageProvider } from "./tools/gemini-image.provider";
 import { MockImageProvider } from "./tools/mock-image.provider";
+import { FalHunyuanProvider } from "./tools/model3d/fal-hunyuan.provider";
+import { FalTrellisProvider } from "./tools/model3d/fal-trellis.provider";
+import { MockModel3dProvider } from "./tools/model3d/mock-model3d.provider";
+import { Model3dPairService } from "./tools/model3d/model3d-pair.service";
+import { ReplicateHunyuanProvider } from "./tools/model3d/replicate-hunyuan.provider";
+import { Tripo3dProvider } from "./tools/model3d/tripo3d.provider";
 
 type PrismaMock = {
   anonymousSession: {
@@ -48,6 +54,7 @@ function createPrismaMock(): PrismaMock {
 function createConfig(overrides: Record<string, string> = {}): ConfigService {
   const values: Record<string, string> = {
     AI_IMAGE_PROVIDER: "mock",
+    AI_3D_PROVIDER: "mock",
     ANON_SESSION_SECRET: "anon-secret-at-least-16",
     ANON_IP_HASH_SALT: "ip-salt-test",
     CUSTOMER_JWT_SECRET: "test-secret-at-least-16",
@@ -139,8 +146,16 @@ describe("AiService (T06)", () => {
       },
     );
 
-    const config = createConfig();
+    const config = createConfig({ AI_3D_PROVIDER: "mock" });
     const mockProvider = new MockImageProvider();
+    const model3dPair = new Model3dPairService(
+      config,
+      new MockModel3dProvider(),
+      new FalTrellisProvider(config),
+      new FalHunyuanProvider(config),
+      new Tripo3dProvider(config),
+      new ReplicateHunyuanProvider(config),
+    );
     service = new AiService(
       prisma as unknown as ConstructorParameters<typeof AiService>[0],
       quota as unknown as ConstructorParameters<typeof AiService>[1],
@@ -149,6 +164,7 @@ describe("AiService (T06)", () => {
       mockProvider,
       new GeminiImageProvider(config),
       new FalImageProvider(config),
+      model3dPair,
     );
   });
 

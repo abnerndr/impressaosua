@@ -21,8 +21,8 @@ import { ApproveImageDto } from "./dto/approve-image.dto";
 import { Generate2dDto } from "./dto/generate-2d.dto";
 
 /**
- * Pipeline LangChain 2D: foto + estilo + prompt → 3 imagens → aprovação de 1.
- * Cota sempre validada via QuotaService (T05).
+ * Pipeline LangChain: foto → 3 imagens 2D → aprovação → 2 modelos 3D.
+ * Cota validada apenas na geração 2D (T05); falhas 3D não consomem cota (T07).
  */
 @Controller("ai")
 export class AiController {
@@ -33,13 +33,17 @@ export class AiController {
     private readonly auth: AuthService,
   ) {}
 
-  /** Metadados do pipeline (provedor ativo, quantidade de variações). */
+  /** Metadados do pipeline (provedores 2D/3D ativos + Tools). */
   @Get("status")
   status() {
+    const providers3d = this.ai.getActive3dProviderNames();
     return {
       provider: this.ai.getActiveProviderName(),
       variationCount: 3,
       tool: this.ai.getImageGenerationTool().name,
+      providers3d,
+      modelVariationCount: 2,
+      tool3d: this.ai.getImageTo3dTool().name,
     };
   }
 
@@ -78,7 +82,7 @@ export class AiController {
     return response;
   }
 
-  /** Detalhe do projeto + imagens 2D. */
+  /** Detalhe do projeto + imagens 2D + modelos 3D (sem filamento/tempo). */
   @Get("projects/:projectId")
   async getProject(@Param("projectId") projectId: string, @Req() req: Request) {
     return this.ai.getProject({
@@ -90,7 +94,7 @@ export class AiController {
 
   /**
    * Aprova exatamente 1 imagem para a etapa 3D.
-   * Status do projeto → `generating_3d` (T07 consome).
+   * Status do projeto → `generating_3d`.
    */
   @Post("projects/:projectId/approve-image")
   @HttpCode(200)
@@ -102,6 +106,23 @@ export class AiController {
     return this.ai.approveImage({
       projectId,
       imageId: body.imageId,
+      customerId: await this.tryCustomerId(req),
+      anonymousSessionToken: this.anonCookie(req),
+    });
+  }
+
+  /**
+   * Gera 2 modelos 3D (`.glb`) a partir da imagem aprovada.
+   * Não consome cota; falhas de API permitem retry sem queimar geração.
+   */
+  @Post("projects/:projectId/generate-3d")
+  @HttpCode(201)
+  async generate3d(
+    @Param("projectId") projectId: string,
+    @Req() req: Request,
+  ) {
+    return this.ai.generate3dModels({
+      projectId,
       customerId: await this.tryCustomerId(req),
       anonymousSessionToken: this.anonCookie(req),
     });

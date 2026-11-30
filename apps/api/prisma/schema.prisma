@@ -188,15 +188,19 @@ model ArtImage {
 }
 
 model ArtModel {
-  id             String   @id @default(cuid())
-  artProjectId   String   @map("art_project_id")
-  variationIndex Int      @map("variation_index")
-  provider3d     String   @map("provider_3d")
-  glbUrl         String   @map("glb_url")
-  stlUrl         String?  @map("stl_url")
-  volumeCm3Est   Decimal? @map("volume_cm3_est") @db.Decimal(12, 4)
-  isApproved     Boolean  @default(false) @map("is_approved")
-  costUsdEst     Decimal? @map("cost_usd_est") @db.Decimal(10, 4)
+  id                   String   @id @default(cuid())
+  artProjectId         String   @map("art_project_id")
+  variationIndex       Int      @map("variation_index")
+  provider3d           String   @map("provider_3d")
+  glbUrl               String   @map("glb_url")
+  stlUrl               String?  @map("stl_url")
+  volumeCm3Est         Decimal? @map("volume_cm3_est") @db.Decimal(12, 4)
+  /// Estimativa inicial de filamento (g) — oculto ao cliente; editável no backoffice (T13).
+  estimatedFilamentG   Decimal? @map("estimated_filament_g") @db.Decimal(10, 2)
+  /// Estimativa inicial de tempo de impressão (h) — oculto ao cliente; editável no backoffice (T13).
+  estimatedPrintHours  Decimal? @map("estimated_print_hours") @db.Decimal(10, 2)
+  isApproved           Boolean  @default(false) @map("is_approved")
+  costUsdEst           Decimal? @map("cost_usd_est") @db.Decimal(10, 4)
 
   artProject ArtProject @relation(fields: [artProjectId], references: [id], onDelete: Cascade)
 

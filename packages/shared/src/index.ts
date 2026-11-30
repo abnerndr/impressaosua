@@ -1,4 +1,5 @@
 export * from "./schemas/ai-2d";
+export * from "./schemas/ai-3d";
 export * from "./schemas/art-style";
 export * from "./schemas/auth";
 export * from "./schemas/health";

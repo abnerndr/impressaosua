@@ -11,7 +11,8 @@ Pipeline NestJS (`AiModule`) orquestrado com [LangChain.js](https://docs.langcha
 5. Tool LangChain `generate_stylized_2d_image` chama o `ImageProvider` ativo (mock / gemini / fal).
 6. Salva cada imagem em S3 (`arts/{projectId}/2d/…`) e em `art_images` (`variation_index` 1..3).
 7. Status → `awaiting_image_approval`.
-8. Cliente chama `POST /ai/projects/:projectId/approve-image` com `{ "imageId": "…" }` → exatamente 1 `is_approved=true`, `approved_image_id` preenchido, status → `generating_3d` (pronto para T07).
+8. Cliente chama `POST /ai/projects/:projectId/approve-image` com `{ "imageId": "…" }` → exatamente 1 `is_approved=true`, `approved_image_id` preenchido, status → `generating_3d`.
+9. Etapa 3D (T07): `POST /ai/projects/:projectId/generate-3d` → 2 `.glb` + estimativas — ver `docs/apis-3d.md`.
 
 ## Endpoints
 

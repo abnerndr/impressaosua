@@ -9,18 +9,27 @@ import type {
   ApproveArtImageResponse,
   ArtStyle,
   Generate2dResponse,
+  Generate3dResponse,
   QuotaDecision,
 } from "@impressaosua/shared";
-import { ART_IMAGE_VARIATION_COUNT } from "@impressaosua/shared";
+import {
+  ART_IMAGE_VARIATION_COUNT,
+  ART_MODEL_VARIATION_COUNT,
+} from "@impressaosua/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { QuotaService } from "../quota/quota.service";
 import { StorageService } from "../storage/storage.service";
+import {
+  aggregatePrintEstimates,
+  estimateFromVolumeCm3,
+} from "./estimate/print-estimate";
 import { buildVariationPrompts } from "./prompts/style-prompts";
 import { createImageGenerationTool } from "./tools/image-generation.tool";
 import { FalImageProvider } from "./tools/fal-image.provider";
 import { GeminiImageProvider } from "./tools/gemini-image.provider";
 import type { ImageProvider } from "./tools/image-provider.interface";
 import { MockImageProvider } from "./tools/mock-image.provider";
+import { Model3dPairService } from "./tools/model3d/model3d-pair.service";
 
 export type Generate2dInput = {
   sourcePhotoUrl: string;
@@ -43,17 +52,27 @@ export class AiService {
     private readonly mockProvider: MockImageProvider,
     private readonly geminiProvider: GeminiImageProvider,
     private readonly falProvider: FalImageProvider,
+    private readonly model3dPair: Model3dPairService,
   ) {
     this.provider = this.resolveProvider();
   }
 
-  /** Tool LangChain ativa (plugável). */
+  /** Tool LangChain 2D ativa (plugável). */
   getImageGenerationTool() {
     return createImageGenerationTool(this.provider);
   }
 
+  /** Tool LangChain Image-to-3D (slot A por padrão). */
+  getImageTo3dTool() {
+    return this.model3dPair.getImageTo3dTool("A");
+  }
+
   getActiveProviderName(): string {
     return this.provider.name;
+  }
+
+  getActive3dProviderNames(): { a: string; b: string } {
+    return this.model3dPair.getProviderNames();
   }
 
   /**
@@ -253,6 +272,153 @@ export class AiService {
     };
   }
 
+  /**
+   * A partir da imagem 2D aprovada: gera 2 modelos `.glb` (par de provedores),
+   * salva em `art_models` + S3 e registra estimativas de filamento/tempo.
+   *
+   * **Não consome cota** — falhas de API 3D não queimam geração do usuário.
+   * Status esperado: `generating_3d` (após approve-image). Idempotente se já
+   * houver 2 modelos e status `awaiting_model_approval`.
+   */
+  async generate3dModels(params: {
+    projectId: string;
+    customerId?: string | null;
+    anonymousSessionToken?: string | null;
+  }): Promise<Generate3dResponse> {
+    const project = await this.prisma.artProject.findUnique({
+      where: { id: params.projectId },
+      include: {
+        images: { orderBy: { variationIndex: "asc" } },
+        models: { orderBy: { variationIndex: "asc" } },
+      },
+    });
+
+    if (!project) {
+      throw new NotFoundException("Projeto de arte não encontrado");
+    }
+
+    await this.assertProjectAccess(project, params);
+
+    if (
+      project.status === "awaiting_model_approval" &&
+      project.models.length === ART_MODEL_VARIATION_COUNT
+    ) {
+      return this.toGenerate3dResponse(project);
+    }
+
+    if (project.status !== "generating_3d") {
+      throw new BadRequestException({
+        code: "INVALID_PROJECT_STATUS",
+        message: `Projeto em status "${project.status}" — só é possível gerar 3D em generating_3d`,
+      });
+    }
+
+    if (!project.approvedImageId) {
+      throw new BadRequestException({
+        code: "NO_APPROVED_IMAGE",
+        message: "Projeto sem imagem 2D aprovada",
+      });
+    }
+
+    const approved = project.images.find(
+      (img) => img.id === project.approvedImageId,
+    );
+    if (!approved) {
+      throw new NotFoundException("Imagem aprovada não encontrada");
+    }
+
+    // Limpa modelos parciais de tentativas anteriores (retry após falha de API).
+    if (project.models.length > 0) {
+      await this.prisma.artModel.deleteMany({
+        where: { artProjectId: project.id },
+      });
+    }
+
+    const savedModels: Generate3dResponse["models"] = [];
+
+    try {
+      const pair = await this.model3dPair.generatePair({
+        imageUrl: approved.imageUrl,
+        style: project.style,
+      });
+
+      for (const item of pair) {
+        const uploaded = await this.uploadGeneratedModel({
+          projectId: project.id,
+          variationIndex: item.variationIndex,
+          buffer: item.result.buffer,
+        });
+
+        const estimate = estimateFromVolumeCm3(item.result.volumeCm3Est);
+
+        const row = await this.prisma.artModel.create({
+          data: {
+            artProjectId: project.id,
+            variationIndex: item.variationIndex,
+            provider3d: item.result.provider,
+            glbUrl: uploaded.url,
+            stlUrl: item.result.stlUrl ?? null,
+            volumeCm3Est: estimate.volumeCm3,
+            estimatedFilamentG: estimate.filamentG,
+            estimatedPrintHours: estimate.printHours,
+            isApproved: false,
+            costUsdEst: item.result.costUsdEst ?? null,
+          },
+        });
+
+        savedModels.push({
+          id: row.id,
+          variationIndex: item.variationIndex,
+          provider3d: row.provider3d,
+          glbUrl: row.glbUrl,
+          stlUrl: row.stlUrl,
+          volumeCm3Est: estimate.volumeCm3,
+          estimatedFilamentG: estimate.filamentG,
+          estimatedPrintHours: estimate.printHours,
+          isApproved: row.isApproved,
+          costUsdEst:
+            item.result.costUsdEst !== undefined
+              ? item.result.costUsdEst
+              : null,
+        });
+      }
+
+      if (savedModels.length !== ART_MODEL_VARIATION_COUNT) {
+        throw new BadRequestException(
+          `Esperado ${ART_MODEL_VARIATION_COUNT} modelos 3D`,
+        );
+      }
+
+      const updated = await this.prisma.artProject.update({
+        where: { id: project.id },
+        data: { status: "awaiting_model_approval" },
+      });
+
+      const printEstimate = aggregatePrintEstimates(
+        savedModels.map((m) => m.volumeCm3Est ?? 0),
+      );
+
+      return {
+        projectId: updated.id,
+        approvedImageId: approved.id,
+        status: updated.status,
+        models: savedModels,
+        printEstimate,
+      };
+    } catch (error) {
+      // Falha de API 3D: remove parciais, mantém generating_3d para retry.
+      // Cota NÃO é tocada (já consumida na geração 2D, se aplicável).
+      await this.prisma.artModel.deleteMany({
+        where: { artProjectId: project.id },
+      });
+      await this.prisma.artProject.update({
+        where: { id: project.id },
+        data: { status: "generating_3d" },
+      });
+      throw error;
+    }
+  }
+
   async getProject(params: {
     projectId: string;
     customerId?: string | null;
@@ -260,7 +426,10 @@ export class AiService {
   }) {
     const project = await this.prisma.artProject.findUnique({
       where: { id: params.projectId },
-      include: { images: { orderBy: { variationIndex: "asc" } } },
+      include: {
+        images: { orderBy: { variationIndex: "asc" } },
+        models: { orderBy: { variationIndex: "asc" } },
+      },
     });
     if (!project) {
       throw new NotFoundException("Projeto de arte não encontrado");
@@ -280,6 +449,68 @@ export class AiService {
         promptUsed: img.promptUsed,
         isApproved: img.isApproved,
       })),
+      // URLs .glb para o viewer; filamento/tempo omitidos no GET público (T10).
+      models: project.models.map((m) => ({
+        id: m.id,
+        variationIndex: m.variationIndex as 1 | 2,
+        provider3d: m.provider3d,
+        glbUrl: m.glbUrl,
+        stlUrl: m.stlUrl,
+        volumeCm3Est: m.volumeCm3Est !== null ? Number(m.volumeCm3Est) : null,
+        isApproved: m.isApproved,
+      })),
+    };
+  }
+
+  private toGenerate3dResponse(project: {
+    id: string;
+    approvedImageId: string | null;
+    status: string;
+    models: Array<{
+      id: string;
+      variationIndex: number;
+      provider3d: string;
+      glbUrl: string;
+      stlUrl: string | null;
+      volumeCm3Est: { toNumber?: () => number } | number | null;
+      estimatedFilamentG: { toNumber?: () => number } | number | null;
+      estimatedPrintHours: { toNumber?: () => number } | number | null;
+      isApproved: boolean;
+      costUsdEst: { toNumber?: () => number } | number | null;
+    }>;
+  }): Generate3dResponse {
+    const toNum = (
+      v: { toNumber?: () => number } | number | null | undefined,
+    ): number | null => {
+      if (v === null || v === undefined) return null;
+      if (typeof v === "number") return v;
+      if (typeof v.toNumber === "function") return v.toNumber();
+      return Number(v);
+    };
+
+    const models = project.models.map((m) => ({
+      id: m.id,
+      variationIndex: m.variationIndex as 1 | 2,
+      provider3d: m.provider3d,
+      glbUrl: m.glbUrl,
+      stlUrl: m.stlUrl,
+      volumeCm3Est: toNum(m.volumeCm3Est),
+      estimatedFilamentG: toNum(m.estimatedFilamentG),
+      estimatedPrintHours: toNum(m.estimatedPrintHours),
+      isApproved: m.isApproved,
+      costUsdEst: toNum(m.costUsdEst),
+    }));
+
+    const printEstimate = aggregatePrintEstimates(
+      models.map((m) => m.volumeCm3Est ?? 0),
+    );
+
+    return {
+      projectId: project.id,
+      approvedImageId: project.approvedImageId ?? "",
+      status: project.status,
+      models,
+      printEstimate,
     };
   }
 
@@ -359,6 +590,30 @@ export class AiService {
       buffer: params.buffer,
       contentType: params.contentType,
       folder: `arts/${params.projectId}/2d`,
+      filename,
+    });
+  }
+
+  private async uploadGeneratedModel(params: {
+    projectId: string;
+    variationIndex: number;
+    buffer: Buffer;
+  }): Promise<{ key: string; url: string }> {
+    const filename = `v${params.variationIndex}.glb`;
+    const accessKey = this.config.get<string>("S3_ACCESS_KEY_ID");
+    const secret = this.config.get<string>("S3_SECRET_ACCESS_KEY");
+    if (!accessKey || !secret) {
+      const key = `arts/${params.projectId}/3d/${filename}`;
+      return {
+        key,
+        url: this.storage.getPublicUrl(key),
+      };
+    }
+
+    return this.storage.upload({
+      buffer: params.buffer,
+      contentType: "model/gltf-binary",
+      folder: `arts/${params.projectId}/3d`,
       filename,
     });
   }
