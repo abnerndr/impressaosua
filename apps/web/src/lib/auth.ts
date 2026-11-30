@@ -1,8 +1,14 @@
 import type { CustomerSession, SyncLocalHistoryInput } from "@impressaosua/shared";
+import {
+  clearLocalArts,
+  readLocalArtIds,
+  readLocalArts,
+  removeLocalArtsByIds,
+  saveLocalArt,
+} from "@/lib/local-arts";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-const LOCAL_ART_IDS_KEY = "impressaosua_local_art_ids";
 const ANON_SESSION_KEY = "impressaosua_anon_session_token";
 
 export function getApiBaseUrl(): string {
@@ -19,32 +25,6 @@ export function getAppleLoginUrl(): string {
   return `${API_URL}/auth/apple`;
 }
 
-export function readLocalArtIds(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(LOCAL_ART_IDS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed)
-      ? parsed.filter((id): id is string => typeof id === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveLocalArtId(artProjectId: string): void {
-  if (typeof window === "undefined") return;
-  const ids = new Set(readLocalArtIds());
-  ids.add(artProjectId);
-  window.localStorage.setItem(LOCAL_ART_IDS_KEY, JSON.stringify([...ids]));
-}
-
-export function clearLocalArtIds(): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(LOCAL_ART_IDS_KEY);
-}
-
 export function readAnonymousSessionToken(): string | undefined {
   if (typeof window === "undefined") return undefined;
   return window.localStorage.getItem(ANON_SESSION_KEY) ?? undefined;
@@ -56,9 +36,22 @@ export function ensureAnonymousSessionToken(): string {
   }
   const existing = window.localStorage.getItem(ANON_SESSION_KEY);
   if (existing) return existing;
-  const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  const token =
+    crypto.randomUUID().replace(/-/g, "") +
+    crypto.randomUUID().replace(/-/g, "");
   window.localStorage.setItem(ANON_SESSION_KEY, token);
   return token;
+}
+
+export { readLocalArtIds, readLocalArts, saveLocalArt, clearLocalArts };
+
+export function saveLocalArtId(artProjectId: string): void {
+  saveLocalArt({
+    id: artProjectId,
+    style: "toy_box",
+    status: "draft",
+    createdAt: new Date().toISOString(),
+  });
 }
 
 export async function fetchCurrentCustomer(): Promise<CustomerSession | null> {
@@ -82,14 +75,15 @@ export async function logoutCustomer(): Promise<void> {
 
 /**
  * Envia IDs locais + token anônimo para vincular artes à conta no PostgreSQL.
- * Limpa o storage local apenas se a API confirmar vínculo.
+ * Limpa o storage local apenas se a API confirmar vínculo (sem perda no falhar).
  */
 export async function syncLocalHistory(): Promise<{
   linkedProjects: number;
   projectIds: string[];
 }> {
+  const localArts = readLocalArts();
   const payload: SyncLocalHistoryInput = {
-    artProjectIds: readLocalArtIds(),
+    artProjectIds: localArts.map((art) => art.id),
     anonymousSessionToken: readAnonymousSessionToken(),
   };
 
@@ -116,39 +110,31 @@ export async function syncLocalHistory(): Promise<{
     projectIds: string[];
   };
 
-  if (result.linkedProjects > 0 || result.projectIds.length > 0) {
-    clearLocalArtIds();
+  // Remove só o que foi vinculado — rascunhos locais restantes permanecem.
+  if (result.projectIds.length > 0) {
+    removeLocalArtsByIds(result.projectIds);
   }
 
   return result;
 }
 
-export async function fetchMyArts(): Promise<
-  Array<{
-    id: string;
-    style: string;
-    status: string;
-    sourcePhotoUrl: string;
-    optionalPrompt: string | null;
-    createdAt: string;
-  }>
-> {
+export type RemoteArt = {
+  id: string;
+  style: string;
+  status: string;
+  sourcePhotoUrl: string;
+  optionalPrompt: string | null;
+  createdAt: string;
+};
+
+export async function fetchMyArts(): Promise<RemoteArt[]> {
   const response = await fetch(`${API_URL}/auth/my-arts`, {
     credentials: "include",
   });
   if (!response.ok) {
     throw new Error(`Falha ao listar artes (${response.status})`);
   }
-  const json = (await response.json()) as {
-    projects: Array<{
-      id: string;
-      style: string;
-      status: string;
-      sourcePhotoUrl: string;
-      optionalPrompt: string | null;
-      createdAt: string;
-    }>;
-  };
+  const json = (await response.json()) as { projects: RemoteArt[] };
   return json.projects;
 }
 

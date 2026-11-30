@@ -1,17 +1,24 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import { AuthLoginButtons } from "@/components/auth-login-buttons";
+
+export const metadata: Metadata = {
+  title: "Entrar",
+};
 
 export default function LoginPage() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col gap-6 px-6 py-16">
-      <header className="space-y-2">
-        <p className="text-sm text-muted-foreground">impressaosua.com.br</p>
-        <h1 className="text-3xl font-semibold tracking-tight">Entrar</h1>
-        <p className="text-muted-foreground">
+    <main className="page-wrap" style={{ maxWidth: "36rem" }}>
+      <header className="page-hero">
+        <h1>Entrar</h1>
+        <p>
           Use Google ou Apple para salvar suas artes em{" "}
-          <code>/minhas-artes</code> e continuar de onde parou.
+          <Link href="/minhas-artes" className="underline underline-offset-4">
+            Minhas artes
+          </Link>{" "}
+          e migrar o histórico local sem perda.
         </p>
       </header>
-
       <AuthLoginButtons />
     </main>
   );
