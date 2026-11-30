@@ -42,7 +42,7 @@ docker compose up --build
 
 Serviços: Postgres `:5432`, MinIO `:9000`/`:9001`, API `:4000`, Web `:3000`, Admin `:3001`.
 
-Evolution API (opcional): `docker compose --profile evolution up -d`.
+Evolution API (opcional): `docker compose --profile evolution up -d`. Guia de instância/QR e alertas: [`docs/whatsapp-evolution.md`](./docs/whatsapp-evolution.md).
 
 Produção Dokploy: ver [`docs/deploy-dokploy.md`](./docs/deploy-dokploy.md) e `docker-compose.dokploy.yml`.
 

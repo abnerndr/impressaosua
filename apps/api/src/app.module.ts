@@ -5,6 +5,7 @@ import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { QuotesModule } from "./quotes/quotes.module";
 import { StorageModule } from "./storage/storage.module";
+import { WhatsappModule } from "./whatsapp/whatsapp.module";
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { StorageModule } from "./storage/storage.module";
     PrismaModule,
     StorageModule,
     HealthModule,
+    WhatsappModule,
     QuotesModule,
     AdminAuthModule,
   ],

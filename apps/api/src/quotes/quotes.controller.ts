@@ -1,15 +1,24 @@
 import { Body, Controller, Post } from "@nestjs/common";
 import { ART_STYLE_LABELS } from "@impressaosua/shared";
 import { CreateQuoteDto } from "./create-quote.dto";
+import { QuotesService } from "./quotes.service";
 
 @Controller("quotes")
 export class QuotesController {
+  constructor(private readonly quotes: QuotesService) {}
+
   @Post()
-  create(@Body() body: CreateQuoteDto) {
-    return {
-      received: true,
-      styleLabel: ART_STYLE_LABELS[body.style],
+  async create(@Body() body: CreateQuoteDto) {
+    const result = await this.quotes.create({
       customerName: body.customerName,
+      whatsapp: body.whatsapp,
+      style: body.style,
+      optionalPrompt: body.optionalPrompt,
+    });
+
+    return {
+      ...result,
+      styleLabel: ART_STYLE_LABELS[body.style],
     };
   }
 }
