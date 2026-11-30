@@ -71,6 +71,9 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-impressaosua}:${POSTGRES_PASSWORD:-impressaosua}@postgres:5432/${POSTGRES_DB:-impressaosua}?schema=public
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:-http://localhost:3001}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-change-me-admin-jwt-secret-min-32-chars}
+      ADMIN_TOTP_ENCRYPTION_KEY: ${ADMIN_TOTP_ENCRYPTION_KEY:-change-me-admin-totp-encryption-key}
+      ADMIN_TOTP_ISSUER: ${ADMIN_TOTP_ISSUER:-ImpressaoSua Admin}
       S3_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
