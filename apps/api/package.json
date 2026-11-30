@@ -23,6 +23,7 @@
     "@aws-sdk/client-s3": "^3.1181.0",
     "@aws-sdk/s3-request-presigner": "^3.1181.0",
     "@impressaosua/shared": "workspace:*",
+    "@langchain/core": "^1.5.1",
     "@nestjs/common": "^11.0.12",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^11.0.12",

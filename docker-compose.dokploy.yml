@@ -66,6 +66,11 @@ services:
       APPLE_KEY_ID: ${APPLE_KEY_ID}
       APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY}
       APPLE_REDIRECT_URI: ${APPLE_REDIRECT_URI:-https://api.impressaosua.com.br/auth/apple/callback}
+      AI_IMAGE_PROVIDER: ${AI_IMAGE_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-2.0-flash-preview-image-generation}
+      FAL_KEY: ${FAL_KEY:-}
+      FAL_IMAGE_MODEL: ${FAL_IMAGE_MODEL:-fal-ai/flux/dev/image-to-image}
     expose:
       - "4000"
     healthcheck:
