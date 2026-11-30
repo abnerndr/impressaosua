@@ -1,10 +1,20 @@
 import type {
   AdminLogin,
   AdminLoginStatus,
+  AdminNotification,
   AdminTotpCode,
   AdminUserPublic,
+  CatalogItem,
   CreateAdminUser,
+  CreateCatalogItem,
+  PresignUpload,
+  PricingSettings,
   UpdateAdminUser,
+  UpdateCatalogItem,
+  UpdatePricingSettings,
+  UpdatePrintStatus,
+  UpdateQuoteEstimate,
+  ApproveQuote,
 } from "@impressaosua/shared";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
@@ -91,6 +101,76 @@ export type TotpSetupResponse = {
   secret: string;
 };
 
+export type AdminQuoteListItem = {
+  id: string;
+  status: string;
+  itemType: string;
+  customerName: string | null;
+  customerWhatsapp: string | null;
+  customerEmail?: string | null;
+  style: string | null;
+  catalogTitle?: string | null;
+  sizeCm: number;
+  estimatedFilamentG: number;
+  estimatedPrintHours: number;
+  calculatedPrice: number;
+  finalPrice: number | null;
+  paymentToken?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+};
+
+export type AdminQuoteDetail = AdminQuoteListItem & {
+  suggestedPrice: number;
+  catalogItem: {
+    id: string;
+    slug: string;
+    title: string;
+    previewGlbUrl: string | null;
+    stlFileUrl: string | null;
+  } | null;
+  artProject: {
+    id: string;
+    style: string;
+    optionalPrompt: string | null;
+    sourcePhotoUrl: string;
+    approvedModelId: string | null;
+    models: Array<{
+      id: string;
+      variationIndex: number;
+      provider3d: string;
+      glbUrl: string;
+      stlUrl: string | null;
+      isApproved: boolean;
+    }>;
+    images: Array<{
+      id: string;
+      variationIndex: number;
+      imageUrl: string;
+      isApproved: boolean;
+    }>;
+  } | null;
+  approvedModel: {
+    id: string;
+    glbUrl: string;
+    stlUrl: string | null;
+    variationIndex: number;
+  } | null;
+  approvedByAdmin: { id: string; name: string; email: string } | null;
+};
+
+export type PrintQueueItem = AdminQuoteListItem & {
+  files: { glbUrl: string | null; stlUrl: string | null };
+};
+
+export type PresignUploadResponse = {
+  key: string;
+  uploadUrl: string;
+  publicUrl: string;
+  contentType: string;
+  expiresInSeconds: number;
+};
+
 export const adminApi = {
   login(data: AdminLogin) {
     return apiFetch<LoginResponse>("/admin/auth/login", {
@@ -151,4 +231,143 @@ export const adminApi = {
       body: JSON.stringify(data),
     });
   },
+
+  listQuotes(status?: string) {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+    return apiFetch<AdminQuoteListItem[]>(`/admin/quotes${qs}`);
+  },
+
+  getQuote(id: string) {
+    return apiFetch<AdminQuoteDetail>(`/admin/quotes/${id}`);
+  },
+
+  updateQuote(id: string, data: UpdateQuoteEstimate) {
+    return apiFetch<AdminQuoteListItem>(`/admin/quotes/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  approveQuote(id: string, data: ApproveQuote) {
+    return apiFetch<{
+      id: string;
+      status: string;
+      finalPrice: number;
+      paymentToken: string | null;
+      paymentUrl: string;
+      whatsappDelivery: {
+        notificationId: string;
+        deliveryStatus: string;
+      };
+    }>(`/admin/quotes/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  listPrintQueue() {
+    return apiFetch<PrintQueueItem[]>("/admin/quotes/print-queue");
+  },
+
+  updatePrintStatus(id: string, data: UpdatePrintStatus) {
+    return apiFetch<AdminQuoteListItem>(`/admin/quotes/${id}/print-status`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getPrintFiles(id: string) {
+    return apiFetch<{
+      quoteOrderId: string;
+      status: string;
+      glbUrl: string | null;
+      stlUrl: string | null;
+    }>(`/admin/quotes/${id}/files`);
+  },
+
+  listNotifications(unreadOnly = false) {
+    const qs = unreadOnly ? "?unreadOnly=true" : "";
+    return apiFetch<AdminNotification[]>(`/admin/notifications${qs}`);
+  },
+
+  markNotificationRead(id: string) {
+    return apiFetch<AdminNotification>(`/admin/notifications/${id}/read`, {
+      method: "PATCH",
+    });
+  },
+
+  markAllNotificationsRead() {
+    return apiFetch<{ updated: number }>("/admin/notifications/read-all", {
+      method: "POST",
+    });
+  },
+
+  getPricing() {
+    return apiFetch<PricingSettings>("/admin/pricing");
+  },
+
+  updatePricing(data: UpdatePricingSettings) {
+    return apiFetch<PricingSettings>("/admin/pricing", {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  listCatalog() {
+    return apiFetch<CatalogItem[]>("/admin/catalog");
+  },
+
+  getCatalogItem(id: string) {
+    return apiFetch<CatalogItem>(`/admin/catalog/${id}`);
+  },
+
+  createCatalogItem(data: CreateCatalogItem) {
+    return apiFetch<CatalogItem>("/admin/catalog", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateCatalogItem(id: string, data: UpdateCatalogItem) {
+    return apiFetch<CatalogItem>(`/admin/catalog/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  deleteCatalogItem(id: string) {
+    return apiFetch<CatalogItem>(`/admin/catalog/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  presignUpload(data: PresignUpload) {
+    return apiFetch<PresignUploadResponse>("/admin/uploads/presign", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
 };
+
+export async function uploadViaPresign(
+  file: File,
+  folder: PresignUpload["folder"],
+): Promise<string> {
+  const presign = await adminApi.presignUpload({
+    folder,
+    filename: file.name,
+    contentType: file.type || "application/octet-stream",
+  });
+
+  const put = await fetch(presign.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": presign.contentType },
+    body: file,
+  });
+
+  if (!put.ok) {
+    throw new Error(`Falha no upload (${put.status})`);
+  }
+
+  return presign.publicUrl;
+}
